@@ -1,12 +1,18 @@
 import numpy as np
 import pytest
 
-from cntext.mind import generate_concept_axis, project_text, wepa
+from cntext.mind import (
+    anchor_pole_diagnostics,
+    generate_concept_axis,
+    project_text,
+    semantic_axis_stability,
+    wepa,
+)
 
 
 class TinyEmbedding:
-    def __init__(self):
-        self._vectors = {
+    def __init__(self, transform=None):
+        vectors = {
             "commit": np.array([1.0, 0.0]),
             "persist": np.array([0.9, 0.1]),
             "focus": np.array([0.8, 0.0]),
@@ -15,6 +21,9 @@ class TinyEmbedding:
             "delay": np.array([-0.8, -0.1]),
             "goal": np.array([0.6, 0.1]),
         }
+        if transform is not None:
+            vectors = {word: vector.dot(transform) for word, vector in vectors.items()}
+        self._vectors = vectors
         self.vector_size = 2
         self.index_to_key = list(self._vectors)
         self.key_to_index = {word: idx for idx, word in enumerate(self.index_to_key)}
@@ -78,3 +87,37 @@ def test_generate_concept_axis_requires_both_anchor_poles():
     with pytest.raises(ValueError, match="negwords"):
         generate_concept_axis(wv, ["commit"], [])
 
+
+def test_anchor_pole_diagnostics_reports_expected_separation():
+    wv = TinyEmbedding()
+
+    result = anchor_pole_diagnostics(
+        wv=wv,
+        poswords=["commit", "persist", "focus"],
+        negwords=["quit", "avoid", "delay"],
+    )
+
+    assert result["n_poswords"] == 3
+    assert result["n_negwords"] == 3
+    assert result["pos_within_cosine"] > result["between_pole_cosine"]
+    assert result["neg_within_cosine"] > result["between_pole_cosine"]
+    assert result["separation_expected"] is True
+
+
+def test_semantic_axis_stability_reports_axis_and_rank_consistency():
+    reference_wv = TinyEmbedding()
+    rotation = np.array([[0.0, -1.0], [1.0, 0.0]])
+    yearly_wv = TinyEmbedding(transform=rotation)
+
+    result = semantic_axis_stability(
+        reference_wv=reference_wv,
+        comparison_wvs={"yearly": yearly_wv},
+        poswords=["commit", "persist", "focus"],
+        negwords=["quit", "avoid", "delay"],
+    )
+
+    assert result[0]["label"] == "yearly"
+    assert result[0]["n_anchor_words"] == 6
+    assert result[0]["n_alignment_words"] == 7
+    assert result[0]["axis_cosine"] > 0.99
+    assert result[0]["anchor_spearman"] > 0.99

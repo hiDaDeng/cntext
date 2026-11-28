@@ -52,14 +52,16 @@
   - [5. Mind Module](#5-mind-module)
     - [5.1 `semantic_centroid(wv, words)`](#51-semantic_centroidwv-words)
     - [5.2 `generate_concept_axis(wv, poswords, negwords)`](#52-generate_concept_axiswv-poswords-negwords)
-    - [5.3 `wepa(wv, text, poswords, negwords, lang, cosine)`](#53-wepawv-text-poswords-negwords-lang-cosine)
-    - [5.4 `project_text(wv, text, axis, lang, cosine)`](#54-project_textwv-text-axis-lang-cosine)
-    - [5.5 `sematic_projection()`](#55-sematic_projection)
-    - [5.6 `project_word()`](#56-project_word)
-    - [5.7 `sematic_distance()`](#57-sematic_distance)
-    - [5.8 `divergent_association_task()`](#58-divergent_association_task)
-    - [5.9 `discursive_diversity_score()`](#59-discursive_diversity_score)
-    - [5.10 `procrustes_align()`](#510-procrustes_align)
+    - [5.3 `anchor_pole_diagnostics(wv, poswords, negwords, return_frame)`](#53-anchor_pole_diagnosticswv-poswords-negwords-return_frame)
+    - [5.4 `semantic_axis_stability(reference_wv, comparison_wvs, poswords, negwords)`](#54-semantic_axis_stabilityreference_wv-comparison_wvs-poswords-negwords)
+    - [5.5 `wepa(wv, text, poswords, negwords, lang, cosine)`](#55-wepawv-text-poswords-negwords-lang-cosine)
+    - [5.6 `project_text(wv, text, axis, lang, cosine)`](#56-project_textwv-text-axis-lang-cosine)
+    - [5.7 `sematic_projection()`](#57-sematic_projection)
+    - [5.8 `project_word()`](#58-project_word)
+    - [5.9 `sematic_distance()`](#59-sematic_distance)
+    - [5.10 `divergent_association_task()`](#510-divergent_association_task)
+    - [5.11 `discursive_diversity_score()`](#511-discursive_diversity_score)
+    - [5.12 `procrustes_align()`](#512-procrustes_align)
   - [6. LLM Module](#6-llm-module)
     - [6.1 `ct.llm()`](#61-ctllm)
     - [6.2 Built-in Prompts](#62-built-in-prompts)
@@ -74,6 +76,30 @@
 # cntext: Text Analysis for Computational Social Science
 
 **cntext** is a Python package for computational social science researchers who work with text data. It supports file reading, dictionary-based analysis, word frequency statistics, readability, similarity, word embeddings, semantic projection, plotting, and LLM-assisted structured text analysis.
+
+中文说明见：[README_CN.md](README_CN.md)。
+
+What cntext helps researchers do:
+
+1. Build structured research datasets from unstructured files
+   - combine many `txt`, `pdf`, `docx`, `csv`, `xlsx`, or `xls` files into analysis-ready tables with `ct.read_files()`;
+   - extract Management Discussion and Analysis (MD&A) sections from Chinese annual reports with `ct.extract_mda()`;
+   - clean Chinese or English text before dictionary analysis, embedding training, or LLM-assisted coding.
+2. Run traditional transparent text analysis
+   - compute word frequencies and lexical concentration with `ct.word_count()` and `ct.word_hhi()`;
+   - score sentiment or semantic categories with built-in or custom dictionaries;
+   - search target words in context and inspect concordance windows.
+3. Train and use domain-specific embeddings
+   - train `Word2Vec`, `GloVe`, or `FastText` models from local corpora;
+   - evaluate embeddings with similarity and analogy tasks;
+   - expand seed dictionaries with embedding neighbors or co-occurrence methods.
+4. Measure semantic constructs with theory-driven projection
+   - define semantic concept axes, such as commitment vs. avoidance or innovation vs. conservatism;
+   - project words or texts onto these axes;
+   - diagnose anchor-pole separation and semantic-axis stability for WEPA-style measurement.
+5. Combine rule-based workflows with LLM-assisted structured analysis
+   - define task prompts and output schemas;
+   - use LLMs for classification, extraction, summarization, and theory-guided annotation.
 
 This repository now foregrounds reproducible support for the **Word Embedding Projection Approach (WEPA)** introduced in the manuscript:
 
@@ -219,8 +245,16 @@ cntext contains six main areas.
 | `stats` | `word_count`, `readability`, `sentiment`, `sentiment_by_valence`, `word_in_context`, `epu`, `fepu`, `semantic_brand_score`, `cosine_sim`, `jaccard_sim`, `minedit_sim`, `word_hhi` | Compute word counts, readability, dictionary scores, similarity measures, and domain indicators. |
 | `plot` | `matplotlib_chinese`, `lexical_dispersion_plot1`, `lexical_dispersion_plot2` | Create lexical dispersion plots and configure Matplotlib for CJK text rendering. |
 | `model` | `Word2Vec`, `GloVe`, `FastText`, `SoPmi`, `load_w2v`, `glove2word2vec`, `expand_dictionary`, `evaluate_similarity`, `evaluate_analogy` | Train, load, evaluate, and use embedding models and dictionary expansion tools. |
-| `mind` | `generate_concept_axis`, `project_text`, `wepa`, `sematic_projection`, `project_word`, `semantic_centroid`, `sematic_distance`, `procrustes_align`, `divergent_association_task`, `discursive_diversity_score` | Measure semantic projection, construct-related linguistic salience, semantic distance, embedding alignment, and related indicators. |
+| `mind` | `generate_concept_axis`, `anchor_pole_diagnostics`, `semantic_axis_stability`, `project_text`, `wepa`, `sematic_projection`, `project_word`, `semantic_centroid`, `sematic_distance`, `procrustes_align`, `divergent_association_task`, `discursive_diversity_score` | Measure semantic projection, construct-related linguistic salience, anchor validity, temporal stability, semantic distance, embedding alignment, and related indicators. |
 | `llm` | `llm`, `analysis_by_llm`, `text_analysis_by_llm` | Use LLMs for structured text analysis tasks. |
+
+Typical research workflows:
+
+- **Document-to-data workflow:** use `get_files()` to locate documents, `read_files()` to build a DataFrame, `clean_text()` to normalize text, and `word_count()` or `sentiment()` to produce document-level variables.
+- **Annual-report workflow:** use `read_pdf()` to extract report text, `extract_mda()` to isolate MD&A content, and `fepu()` or custom dictionaries to construct firm-level text indicators.
+- **Dictionary workflow:** inspect built-in dictionaries with `get_dict_list()`, load a YAML dictionary with `read_yaml_dict()`, adapt it to the target domain, then use `sentiment()` or `sentiment_by_valence()`.
+- **Embedding workflow:** prepare a domain corpus, train `Word2Vec()` or `GloVe()`, evaluate model quality, then use `expand_dictionary()`, `generate_concept_axis()`, `project_text()`, or `wepa()`.
+- **WEPA measurement workflow:** define construct poles from theory, validate anchor words with `anchor_pole_diagnostics()`, construct an axis with `generate_concept_axis()`, score texts with `wepa()`, and check longitudinal comparability with `semantic_axis_stability()`.
 
 ## 1. IO Module
 
@@ -238,21 +272,23 @@ ct.get_dict_list()
 
 Typical built-in dictionary files include:
 
-- `en_common_NRC.yaml`
-- `en_common_LoughranMcDonald.yaml`
-- `en_common_LSD2015.yaml`
-- `en_common_SentiWS.yaml`
-- `en_valence_Concreteness.yaml`
-- `zh_common_DUTIR.yaml`
-- `zh_common_HowNet.yaml`
-- `zh_common_NTUSD.yaml`
-- `zh_common_EPU.yaml`
-- `zh_common_FEPU.yaml`
-- `zh_common_LoughranMcDonald.yaml`
-- `zh_valence_ChineseEmoBank.yaml`
-- `zh_valence_SixSemanticDimensionDatabase.yaml`
-- `enzh_common_StopWords.yaml`
-- `enzh_common_AdvConj.yaml`
+| Dictionary file | Language | Typical use |
+| --- | --- | --- |
+| `zh_common_HowNet.yaml` | Chinese | General positive and negative sentiment words from HowNet-style resources. |
+| `zh_common_DUTIR.yaml` | Chinese | Fine-grained emotion categories, including joy, anger, sadness, fear, surprise, good, and disgust. |
+| `zh_common_NTUSD.yaml` | Chinese | Traditional Chinese sentiment dictionary. |
+| `zh_common_LoughranMcDonald.yaml` | Chinese | Finance-oriented positive and negative words adapted from Loughran-McDonald style dictionaries. |
+| `zh_common_EPU.yaml` | Chinese | Economic Policy Uncertainty terms for news-style EPU measurement. |
+| `zh_common_FEPU.yaml` | Chinese | Firm-level economic policy uncertainty perception terms for corporate text. |
+| `zh_valence_ChineseEmoBank.yaml` | Chinese | Valence and arousal resources based on Chinese affective norms. |
+| `zh_valence_SixSemanticDimensionDatabase.yaml` | Chinese | Six semantic dimensions: vision, socialness, emotion, time, space, and motor. |
+| `en_common_NRC.yaml` | English | NRC emotion and sentiment categories. |
+| `en_common_LoughranMcDonald.yaml` | English | Financial sentiment categories, including negative, positive, uncertainty, litigious, modal, and constraining terms. |
+| `en_common_LSD2015.yaml` | English | Lexicoder Sentiment Dictionary. |
+| `en_common_SentiWS.yaml` | German | German positive and negative sentiment words. |
+| `en_valence_Concreteness.yaml` | English | Word-level concreteness ratings. |
+| `enzh_common_StopWords.yaml` | Chinese and English | Stop-word lists for preprocessing. |
+| `enzh_common_AdvConj.yaml` | Chinese and English | Adverbs and conjunctions useful for rhetorical or contextual analysis. |
 
 ### 1.2 Built-in YAML Dictionaries
 
@@ -302,6 +338,16 @@ Returns:
 
 - A Python dictionary containing dictionary metadata and lexical categories.
 
+The returned object commonly includes:
+
+- `Name`: dictionary name.
+- `Desc`: concept definition or short description.
+- `Refer`: source or bibliographic reference.
+- `Category`: dictionary categories.
+- `Dictionary`: a Python dictionary that maps category names to word lists or weighted entries.
+
+Custom YAML dictionaries should keep this structure when possible. This makes the dictionary easier to inspect, cite, and reuse in later research.
+
 ### 1.4 `detect_encoding()`
 
 Detect the encoding of a text file.
@@ -326,6 +372,15 @@ files = ct.get_files("data/*.txt")
 ```
 
 This is useful for building file-level datasets from a folder of text, PDF, Word, or CSV files.
+
+Examples of path patterns:
+
+| Pattern | Meaning |
+| --- | --- |
+| `"*.txt"` | All text files in the current working directory. |
+| `"data/*.txt"` | All text files in the `data` folder. |
+| `"reports/*.pdf"` | All PDF files in the `reports` folder. |
+| `"data/**/*.txt"` | Text files in nested folders when the underlying glob behavior supports recursive matching. |
 
 ### 1.6 `read_pdf()`
 
@@ -357,7 +412,7 @@ ct.read_docx(file)
 
 ### 1.8 `read_file()`
 
-Read a text file.
+Read a single file.
 
 ```python
 text = ct.read_file("data/example.txt", encoding="utf-8")
@@ -369,6 +424,8 @@ Function signature:
 ct.read_file(file, encoding="utf-8")
 ```
 
+Supported file types include plain text, PDF, Word, Excel, and CSV files. For tabular inputs, the function returns the parsed content in a DataFrame-compatible form. For text-like inputs, it returns extracted textual content.
+
 ### 1.9 `read_files()`
 
 Read multiple files matching a pattern and return a DataFrame.
@@ -378,6 +435,13 @@ df = ct.read_files("data/*.txt", encoding="utf-8")
 ```
 
 The returned DataFrame can be used as an input table for later text analysis.
+
+Typical output columns:
+
+- `file`: source filename or path.
+- `doc`: extracted document text.
+
+This function is useful when each file is one research observation, such as one annual report, one news article, one interview transcript, or one user-generated document.
 
 ### 1.10 `extract_mda()`
 
@@ -398,6 +462,14 @@ Notes:
 - This function is designed for financial-report workflows.
 - Extraction quality depends on report formatting and section headings.
 - Researchers should inspect extraction results before using them in empirical analysis.
+
+The built-in section-title pattern covers common Chinese headings such as:
+
+```text
+董事会报告|董事会报告与管理讨论|企业运营与管理评述|经营总结与分析|管理层评估与未来展望|董事局报告|管理层讨论与分析|经营情况讨论与分析|经营业绩分析|业务回顾与展望|公司经营分析|管理层评论与分析|执行摘要与业务回顾|业务运营分析
+```
+
+If a report uses unusual section headings, provide a custom `kws_pattern` and inspect the extracted text manually.
 
 ### 1.11 `traditional2simple()`
 
@@ -520,6 +592,17 @@ Returns:
 - Category counts such as `positive_num` and `negative_num`.
 - Text-level counts such as `word_num`, `sentence_num`, and `stopword_num`.
 
+Dictionary format:
+
+```python
+dictionary = {
+    "positive": ["good", "reliable", "useful"],
+    "negative": ["bad", "risky", "weak"],
+}
+```
+
+Each key is treated as a category. cntext counts how many category words appear in the tokenized text. This makes the function suitable for transparent dictionary-based variables, but the result depends on dictionary coverage, tokenization quality, and domain fit.
+
 ### 2.4 `sentiment_by_valence()`
 
 Compute dictionary-based scores when dictionary entries carry numeric values.
@@ -543,6 +626,17 @@ Function signature:
 ct.sentiment_by_valence(text, diction, lang="chinese", mean=False, return_series=False)
 ```
 
+Weighted dictionary format:
+
+```python
+weighted_dictionary = {
+    "word": ["good", "bad", "uncertain"],
+    "valence": [1.0, -1.0, -0.3],
+}
+```
+
+Use `mean=True` when the score should be normalized by matched word count. Use `mean=False` when the total weighted signal is substantively meaningful, for example when document length is part of the construct.
+
 ### 2.5 `word_in_context()`
 
 Find keywords and return their surrounding context.
@@ -561,6 +655,11 @@ Function signature:
 ```python
 ct.word_in_context(text, keywords, window=3, lang="chinese")
 ```
+
+Returns:
+
+- A table-like object containing matched keywords and their surrounding context.
+- Context windows are useful for dictionary validation because they reveal whether a term is used with the expected meaning in the target corpus.
 
 ### 2.6 `epu()`
 
@@ -586,6 +685,14 @@ Function signature:
 ct.fepu(text, ep_pattern="", u_pattern="")
 ```
 
+Parameters:
+
+- `text`: corporate text, often MD&A or annual-report text.
+- `ep_pattern`: optional economic-policy term pattern.
+- `u_pattern`: optional uncertainty term pattern.
+
+Use custom patterns when the research domain requires different economic-policy or uncertainty vocabularies.
+
 ### 2.8 `semantic_brand_score()`
 
 Compute Semantic Brand Score indicators for brands, organizations, individuals, or keywords.
@@ -605,6 +712,13 @@ ct.semantic_brand_score(text, brands, lang="chinese", co_range=7, link_filter=2)
 ```
 
 The Semantic Brand Score combines prevalence, diversity, and connectivity. Researchers should choose the co-occurrence range and filtering parameters according to the corpus and research question.
+
+Returned indicators typically include:
+
+- `prevalence`: how often a brand or target keyword appears.
+- `diversity`: how diverse the words connected to the target are.
+- `connectivity`: how central the target is in the co-occurrence network.
+- `SBS`: the combined Semantic Brand Score.
 
 ### 2.9 Text Similarity
 
@@ -638,6 +752,12 @@ hhi = ct.word_hhi(text)
 ```
 
 This can be used as a descriptive indicator of lexical concentration or repetition.
+
+Interpretation:
+
+- Higher HHI indicates that a smaller number of words dominate the text.
+- Lower HHI indicates more even word usage.
+- HHI is descriptive; it should be interpreted with text length and preprocessing choices in mind.
 
 ## 3. Plot Module
 
@@ -746,6 +866,25 @@ Notes:
 - Use a domain-relevant corpus when the model will be used for WEPA or other construct measurement.
 - Store model parameters and preprocessing choices for reproducibility.
 
+Important parameters:
+
+- `corpus_file`: path to a plain-text corpus file.
+- `lang`: preprocessing language; common values are `"chinese"` and `"english"`.
+- `dict_file`: optional user dictionary for Chinese segmentation.
+- `stopwords_file`: optional stop-word file.
+- `vector_size`: embedding dimension.
+- `window_size`: context window size.
+- `min_count`: minimum word frequency kept in the vocabulary.
+- `max_iter`: number of training iterations.
+- `only_binary`: whether to save only the binary model file.
+
+Practical guidance:
+
+- Increase `vector_size` when the corpus is large enough and the measurement task requires richer semantic distinctions.
+- Increase `window_size` when broader topical context matters.
+- Use a larger `min_count` for noisy corpora, but check that anchor words remain in vocabulary.
+- For WEPA, always report corpus period, preprocessing, `vector_size`, `window_size`, `min_count`, and `max_iter`.
+
 ### 4.2 `GloVe()`
 
 Train a GloVe model from a local corpus file.
@@ -780,6 +919,15 @@ ct.GloVe(
 )
 ```
 
+Important parameters:
+
+- `max_memory`: memory limit used by the underlying GloVe workflow.
+- `x_max`: weighting cutoff parameter in GloVe.
+- `max_iter`: number of training iterations.
+- `window_size`: co-occurrence window size.
+
+GloVe is often useful when researchers want stable co-occurrence-based semantic representations. As with Word2Vec, the model should be trained on text that matches the research domain.
+
 ### 4.3 `evaluate_similarity()`
 
 Evaluate an embedding model on word similarity data.
@@ -796,6 +944,8 @@ ct.evaluate_similarity(wv, file=None)
 
 If `file` is `None`, cntext uses a built-in evaluation file. You can also provide a custom similarity evaluation file.
 
+Custom similarity files should contain word pairs and human similarity scores. Domain-specific evaluation files are often more informative than general-purpose benchmarks when the embedding model is trained on specialized corpora such as finance, fitness, medicine, or policy text.
+
 ### 4.4 `evaluate_analogy()`
 
 Evaluate an embedding model on analogy data.
@@ -811,6 +961,8 @@ ct.evaluate_analogy(wv, file=None)
 ```
 
 If `file` is `None`, cntext uses a built-in analogy evaluation file. You can also provide a custom analogy evaluation file.
+
+Analogy evaluation is a rough diagnostic. A model can perform poorly on generic analogy tasks but still be useful for domain-specific semantic projection if it represents the target vocabulary and constructs well.
 
 ### 4.5 `SoPmi()`
 
@@ -830,6 +982,8 @@ Function signature:
 ct.SoPmi(corpus_file, seed_file, lang="chinese")
 ```
 
+Seed files usually contain category labels and seed words. The method is useful for discovering candidate words that co-occur with seed categories, but expanded lists should be manually reviewed before being treated as validated dictionaries.
+
 ### 4.6 `load_w2v()`
 
 Load a Word2Vec or GloVe model file that is compatible with cntext.
@@ -842,6 +996,20 @@ Function signature:
 
 ```python
 ct.load_w2v(wv_path)
+```
+
+Common use cases:
+
+- load a model trained by `ct.Word2Vec()` or `ct.GloVe()`;
+- load a compatible binary word2vec model;
+- reuse a previously trained domain model for projection or dictionary expansion.
+
+After loading, inspect vocabulary coverage for your task:
+
+```python
+anchors = ["commit", "persist", "focus", "quit", "avoid", "delay"]
+coverage = [word for word in anchors if word in wv]
+print(coverage)
 ```
 
 ### 4.7 `glove2word2vec()`
@@ -900,13 +1068,34 @@ ct.expand_dictionary(wv, seeddict, topn=100)
 
 Dictionary expansion can help identify candidate words, but the expanded terms should be reviewed before use as measurement dictionaries.
 
+Suggested dictionary-expansion workflow:
+
+1. Start from a small, theory-grounded seed dictionary.
+2. Use `expand_dictionary()` to collect nearest neighbors in a domain embedding model.
+3. Remove ambiguous, overly general, or domain-inappropriate candidates.
+4. Check candidate words in context with `word_in_context()`.
+5. Document inclusion and exclusion decisions.
+
 ## 5. Mind Module
 
-The Mind module provides semantic projection and related embedding-based measures for social-scientific text analysis.
+The Mind module provides embedding-based tools for semantic projection, WEPA scoring, anchor validation, temporal comparability checks, semantic distance, and related cognitive or cultural text indicators.
 
 ### 5.1 `semantic_centroid(wv, words)`
 
-Compute the normalized semantic centroid of a word list.
+Purpose:
+
+Compute the normalized semantic centroid of a word list. This is useful when several words jointly represent one concept, topic, or semantic prototype.
+
+Parameters:
+
+- `wv`: A word embedding model or compatible `KeyedVectors` object.
+- `words`: A list of words. Words missing from `wv` are skipped.
+
+Returns:
+
+- A normalized NumPy vector. If none of the words are in the vocabulary, the function returns a zero vector.
+
+Example:
 
 ```python
 centroid = ct.semantic_centroid(
@@ -915,19 +1104,28 @@ centroid = ct.semantic_centroid(
 )
 ```
 
-Function signature:
+### 5.2 `generate_concept_axis(wv, poswords, negwords)`
 
-```python
-ct.semantic_centroid(wv, words)
-```
+Purpose:
+
+Construct a normalized bipolar semantic axis from positive and negative anchor words. The axis points from the negative pole toward the positive pole and is the core geometric object used by WEPA.
+
+Parameters:
+
+- `wv`: A word embedding model or compatible `KeyedVectors` object.
+- `poswords`: Non-empty list of positive-pole anchor words.
+- `negwords`: Non-empty list of negative-pole anchor words.
 
 Returns:
 
-- A NumPy vector representing the centroid of valid words.
+- A unit-length NumPy vector representing `mean(poswords) - mean(negwords)`.
 
-### 5.2 `generate_concept_axis(wv, poswords, negwords)`
+Raises:
 
-Construct a normalized semantic axis from positive and negative pole anchor words.
+- `ValueError` if either anchor pole is empty.
+- `ValueError` if the semantic axis is a zero vector.
+
+Example:
 
 ```python
 axis = ct.generate_concept_axis(
@@ -937,24 +1135,105 @@ axis = ct.generate_concept_axis(
 )
 ```
 
-Function signature:
+### 5.3 `anchor_pole_diagnostics(wv, poswords, negwords, return_frame)`
 
-```python
-ct.generate_concept_axis(wv, poswords, negwords)
-```
+Purpose:
+
+Evaluate whether the positive and negative anchor poles are semantically separated in the embedding space. This follows the WEPA manuscript's anchor-word diagnostic: within-pole cosine similarity should be higher than between-pole cosine similarity.
+
+Parameters:
+
+- `wv`: A word embedding model or compatible `KeyedVectors` object.
+- `poswords`: Non-empty list of positive-pole anchor words.
+- `negwords`: Non-empty list of negative-pole anchor words.
+- `return_frame`: If `False`, return a dictionary. If `True`, return a one-row pandas DataFrame.
 
 Returns:
 
-- A unit-length NumPy vector pointing from the negative pole toward the positive pole.
+- `pos_within_cosine`: Average cosine similarity among valid positive-pole anchors.
+- `neg_within_cosine`: Average cosine similarity among valid negative-pole anchors.
+- `between_pole_cosine`: Average cosine similarity between positive- and negative-pole anchors.
+- `n_poswords`, `n_negwords`: Number of valid anchors found in the embedding vocabulary.
+- `separation_expected`: `True` when both within-pole similarities exceed the between-pole similarity.
 
-Raises:
+Example:
 
-- `ValueError` if either anchor pole is empty.
-- `ValueError` if the semantic axis is a zero vector.
+```python
+diagnostics = ct.anchor_pole_diagnostics(
+    wv=wv,
+    poswords=["commit", "persist", "focus"],
+    negwords=["quit", "avoid", "delay"],
+    return_frame=True,
+)
+```
 
-### 5.3 `wepa(wv, text, poswords, negwords, lang, cosine)`
+### 5.4 `semantic_axis_stability(reference_wv, comparison_wvs, poswords, negwords)`
 
-Score a text with the Word Embedding Projection Approach.
+Purpose:
+
+Check whether a semantic concept axis is stable across embedding models, such as yearly models in longitudinal research. The function reports two complementary indicators used in the WEPA manuscript: axis orientation stability and anchor rank-order consistency.
+
+Parameters:
+
+- `reference_wv`: Reference embedding model, usually the full-period model.
+- `comparison_wvs`: A dict or list of target embedding models. Dict keys are used as labels, such as `"2016"` or `"2021"`.
+- `poswords`: Non-empty list of positive-pole anchor words.
+- `negwords`: Non-empty list of negative-pole anchor words.
+- `alignment_words`: Optional shared vocabulary used for Procrustes alignment. If omitted, all shared words are used.
+- `anchor_words`: Optional words used for rank-order consistency. If omitted, `poswords + negwords` are used.
+- `align`: If `True`, align each comparison model to the reference model before diagnostics.
+- `return_frame`: If `False`, return a list of dictionaries. If `True`, return a pandas DataFrame.
+
+Returns:
+
+- `axis_cosine`: Cosine similarity between the comparison semantic axis and the reference semantic axis.
+- `anchor_spearman`: Spearman rank correlation of anchor-word projection scores between the comparison and reference models.
+- `n_anchor_words`: Number of shared anchor words used for rank-order consistency.
+- `n_alignment_words`: Number of shared words used for alignment.
+- `aligned`: Whether alignment was applied.
+
+Example:
+
+```python
+stability = ct.semantic_axis_stability(
+    reference_wv=full_period_wv,
+    comparison_wvs={
+        "2019": wv_2019,
+        "2020": wv_2020,
+        "2021": wv_2021,
+    },
+    poswords=["commit", "persist", "focus"],
+    negwords=["quit", "avoid", "delay"],
+    return_frame=True,
+)
+```
+
+Interpretation:
+
+- Higher `axis_cosine` means the overall semantic direction is more stable.
+- Higher `anchor_spearman` means the internal ordering of anchor words along the axis is more stable.
+- These diagnostics support longitudinal comparability checks, but they do not prove strict psychometric measurement invariance.
+
+### 5.5 `wepa(wv, text, poswords, negwords, lang, cosine)`
+
+Purpose:
+
+Score a text with the Word Embedding Projection Approach. The function constructs or retrieves a cached semantic axis, cleans the text, and projects valid tokens onto the axis.
+
+Parameters:
+
+- `wv`: A word embedding model or compatible `KeyedVectors` object.
+- `text`: Input text to score.
+- `poswords`: Non-empty list of positive-pole anchor words.
+- `negwords`: Non-empty list of negative-pole anchor words.
+- `lang`: Text preprocessing language. Common values are `"chinese"` and `"english"`.
+- `cosine`: If `False`, use scalar projection length. If `True`, use cosine similarity.
+
+Returns:
+
+- A float WEPA score. Higher values indicate stronger alignment with the positive pole. `numpy.nan` is returned when no valid text tokens can be scored.
+
+Example:
 
 ```python
 score = ct.wepa(
@@ -966,21 +1245,31 @@ score = ct.wepa(
 )
 ```
 
-Function signature:
-
-```python
-ct.wepa(wv, text, poswords, negwords, lang="chinese", cosine=False)
-```
-
 Interpretation:
 
-- Higher scores indicate stronger alignment with the positive pole.
-- Lower scores indicate stronger alignment with the negative pole.
-- Scores indicate construct-related linguistic salience in text, not direct latent-state measurement.
+- Scores indicate construct-related linguistic salience in text.
+- Scores should not be interpreted as direct observations of latent psychological states, clinical diagnoses, causal effects, or proof of strict measurement invariance.
 
-### 5.4 `project_text(wv, text, axis, lang, cosine)`
+### 5.6 `project_text(wv, text, axis, lang, cosine)`
 
-Project a text onto an existing semantic axis.
+Purpose:
+
+Project a text onto an existing semantic axis. Use this when you want to construct the axis once and reuse it for many texts.
+
+Parameters:
+
+- `wv`: A word embedding model or compatible `KeyedVectors` object.
+- `text`: Input text to score.
+- `axis`: A semantic-axis NumPy vector, or a word list that can be averaged into a vector by `wv.get_mean_vector`.
+- `lang`: Text preprocessing language. Common values are `"chinese"` and `"english"`.
+- `cosine`: If `False`, return scalar projection length. If `True`, return cosine similarity to the axis.
+
+Returns:
+
+- The average projection score for valid in-vocabulary tokens.
+- `numpy.nan` when the axis is invalid or no tokens can be scored.
+
+Example:
 
 ```python
 axis = ct.generate_concept_axis(wv, ["commit"], ["quit"])
@@ -992,20 +1281,26 @@ score = ct.project_text(
 )
 ```
 
-Function signature:
+### 5.7 `sematic_projection()`
 
-```python
-ct.project_text(wv, text, axis, lang="chinese", cosine=False)
-```
+Purpose:
+
+Compute projection scores for a list of words on a concept axis defined by positive and negative anchor words. The function name preserves the current public API spelling.
+
+Parameters:
+
+- `wv`: A word embedding model or compatible `KeyedVectors` object.
+- `words`: List of target words to project.
+- `poswords`: Positive-pole anchor words.
+- `negwords`: Negative-pole anchor words.
+- `cosine`: If `False`, return scalar projection length. If `True`, return cosine similarity.
+- `return_full`: If `True`, return `(word, score)` pairs. If `False`, return only scores.
 
 Returns:
 
-- The average projection score for valid in-vocabulary tokens.
-- `numpy.nan` when no tokens can be scored.
+- A list of projection scores, or a list of `(word, score)` tuples.
 
-### 5.5 `sematic_projection()`
-
-Compute semantic projection scores for a list of words. The function name preserves the current public API spelling.
+Example:
 
 ```python
 scores = ct.sematic_projection(
@@ -1016,15 +1311,24 @@ scores = ct.sematic_projection(
 )
 ```
 
-Function signature:
+### 5.8 `project_word()`
 
-```python
-ct.sematic_projection(wv, words, poswords, negwords, cosine=False, return_full=True)
-```
+Purpose:
 
-### 5.6 `project_word()`
+Project one word, word list, or concept vector onto another word, word list, or concept vector.
 
-Project one word or word list onto another word, word list, or vector.
+Parameters:
+
+- `wv`: A word embedding model or compatible `KeyedVectors` object.
+- `a`: A word string or word list to project.
+- `b`: A word string, word list, or NumPy vector that defines the projection direction.
+- `cosine`: If `False`, return scalar projection length. If `True`, return cosine similarity.
+
+Returns:
+
+- A float projection score.
+
+Example:
 
 ```python
 score = ct.project_word(
@@ -1034,15 +1338,23 @@ score = ct.project_word(
 )
 ```
 
-Function signature:
+### 5.9 `sematic_distance()`
 
-```python
-ct.project_word(wv, a, b, cosine=False)
-```
+Purpose:
 
-### 5.7 `sematic_distance()`
+Compute the Euclidean distance between the mean vectors of two word groups. The function name preserves the current public API spelling.
 
-Compute semantic distance between two word groups. The function name preserves the current public API spelling.
+Parameters:
+
+- `wv`: A word embedding model or compatible `KeyedVectors` object.
+- `words1`: First word group.
+- `words2`: Second word group.
+
+Returns:
+
+- A rounded float distance. Smaller values indicate closer semantic positions.
+
+Example:
 
 ```python
 distance = ct.sematic_distance(
@@ -1052,15 +1364,23 @@ distance = ct.sematic_distance(
 )
 ```
 
-Function signature:
+### 5.10 `divergent_association_task()`
 
-```python
-ct.sematic_distance(wv, words1, words2)
-```
+Purpose:
 
-### 5.8 `divergent_association_task()`
+Compute a Divergent Association Task style score from a list of words. Higher scores indicate that the selected words are, on average, more semantically distant from one another.
 
-Compute a Divergent Association Task style score from a list of words.
+Parameters:
+
+- `wv`: A word embedding model or compatible `KeyedVectors` object.
+- `words`: List of submitted words.
+- `minimum`: Minimum number of valid unique words required. Default is `7`.
+
+Returns:
+
+- A float DAT score, or `None` if there are not enough valid words.
+
+Example:
 
 ```python
 score = ct.divergent_association_task(
@@ -1069,15 +1389,22 @@ score = ct.divergent_association_task(
 )
 ```
 
-Function signature:
+### 5.11 `discursive_diversity_score()`
 
-```python
-ct.divergent_association_task(wv, words, minimum=7)
-```
+Purpose:
 
-### 5.9 `discursive_diversity_score()`
+Compute a discursive diversity score from a list of words by comparing each word vector with the centroid of the submitted words.
 
-Compute a discursive diversity score from a list of words.
+Parameters:
+
+- `wv`: A word embedding model or compatible `KeyedVectors` object.
+- `words`: List of words.
+
+Returns:
+
+- A float diversity score.
+
+Example:
 
 ```python
 score = ct.discursive_diversity_score(
@@ -1086,15 +1413,23 @@ score = ct.discursive_diversity_score(
 )
 ```
 
-Function signature:
+### 5.12 `procrustes_align()`
 
-```python
-ct.discursive_diversity_score(wv, words)
-```
+Purpose:
 
-### 5.10 `procrustes_align()`
+Align two embedding spaces with an orthogonal Procrustes transformation. This is useful for comparing embeddings trained on different time periods or corpora.
 
-Align two embedding spaces with a Procrustes transformation.
+Parameters:
+
+- `base_wv`: Reference embedding model.
+- `other_wv`: Embedding model to align to the reference model.
+- `words`: Optional vocabulary used for alignment. If omitted, shared vocabulary is used.
+
+Returns:
+
+- The aligned `other_wv` object.
+
+Example:
 
 ```python
 aligned_wv = ct.procrustes_align(
@@ -1103,13 +1438,9 @@ aligned_wv = ct.procrustes_align(
 )
 ```
 
-Function signature:
+Note:
 
-```python
-ct.procrustes_align(base_wv, other_wv, words=None)
-```
-
-This can be useful for studying semantic change or temporal comparability, but alignment alone does not prove measurement stability. Longitudinal comparability requires additional validation.
+Alignment alone does not prove measurement stability. Use `semantic_axis_stability()` to report axis orientation and anchor rank-order consistency after alignment.
 
 ## 6. LLM Module
 
@@ -1152,6 +1483,38 @@ Notes:
 - For research use, report prompts, models, decoding settings, and validation checks.
 - LLM outputs should not be treated as ground truth without human or empirical validation.
 
+Parameter notes:
+
+- `text`: the input text to analyze.
+- `prompt`: task instruction. If omitted, use a built-in `task` when available.
+- `output_format`: expected structured output, such as `{"sentiment": "string", "score": "number"}`.
+- `task`: named task or template category.
+- `backend`: model provider or compatible backend.
+- `base_url`: custom API endpoint for OpenAI-compatible services.
+- `api_key`: API key when required by the backend.
+- `model_name`: model identifier.
+- `temperature`: generation randomness; use low values for reproducible coding tasks.
+
+Structured extraction example:
+
+```python
+result = ct.llm(
+    text="The company increased R&D investment, but short-term profitability declined.",
+    prompt="Extract the firm's innovation signal and financial pressure signal.",
+    output_format={
+        "innovation_signal": "string",
+        "financial_pressure": "string",
+        "confidence": "number",
+    },
+    task="structured_extraction",
+    backend="openai",
+    model_name="gpt-4o-mini",
+    temperature=0,
+)
+```
+
+For batch analysis, store the original text, prompt version, model name, output, and parsing status. This makes later auditing and replication much easier.
+
 ### 6.2 Built-in Prompts
 
 cntext includes prompt templates for common text-analysis tasks. Use them as starting points and adapt them to your research setting.
@@ -1168,6 +1531,8 @@ result = ct.llm(
     task="sentiment",
 )
 ```
+
+Prompt templates are starting points, not validated measurement instruments. For empirical research, test prompts against annotated examples and report inter-rater or benchmark agreement where possible.
 
 ## Anchor Dictionary Format for WEPA
 
@@ -1239,13 +1604,18 @@ Package citation:
 }
 ```
 
-WEPA manuscript citation placeholder:
+WEPA manuscript citation:
 
 ```bibtex
-@article{deng_wepa_forthcoming,
-  author = {Deng, Da},
-  title = {Measuring Psychological Constructs from Social Media Text Using the Word Embedding Projection Approach},
-  year = {forthcoming}
+@article{deng2026measuring,
+  title={Measuring Psychological Constructs from Social Media Text Using the Word Embedding Projection Approach},
+  author={Deng, Xudong and Li, Yijun},
+  journal={Behavioral Sciences},
+  volume={16},
+  number={5},
+  pages={762},
+  year={2026},
+  doi={10.3390/bs16050762}
 }
 ```
 

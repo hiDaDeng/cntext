@@ -1,5 +1,6 @@
 import numpy as np
 import scipy.spatial.distance
+from scipy.stats import spearmanr
 import itertools
 from .model.utils import preprocess_line
 from .io.utils import clean_text
@@ -161,6 +162,308 @@ def generate_concept_axis(wv, poswords, negwords):
     concept_axis_normalized = concept_axis / norm
     
     return concept_axis_normalized
+
+
+def _word_in_wv(wv, word):
+    try:
+        return word in wv
+    except TypeError:
+        try:
+            wv.get_vector(word)
+            return True
+        except KeyError:
+            return False
+
+
+def _get_wv_vector(wv, word):
+    if hasattr(wv, "get_vector"):
+        return wv.get_vector(word)
+    return wv[word]
+
+
+def _normalize_rows(matrix):
+    norms = np.linalg.norm(matrix, axis=1, keepdims=True)
+    norms[norms == 0] = 1
+    return matrix / norms
+
+
+def _alignment_vocab(reference_wv, target_wv, words=None):
+    if words is None:
+        reference_vocab = set(reference_wv.index_to_key)
+        target_vocab = set(target_wv.index_to_key)
+        common_vocab = reference_vocab & target_vocab
+    else:
+        common_vocab = {
+            word for word in words
+            if _word_in_wv(reference_wv, word) and _word_in_wv(target_wv, word)
+        }
+    return sorted(common_vocab)
+
+
+def _orthogonal_alignment(reference_wv, target_wv, words=None):
+    common_vocab = _alignment_vocab(reference_wv, target_wv, words=words)
+    if len(common_vocab) < 2:
+        raise ValueError("At least two shared words are required to align embedding spaces.")
+
+    reference_matrix = np.array([_get_wv_vector(reference_wv, word) for word in common_vocab])
+    target_matrix = np.array([_get_wv_vector(target_wv, word) for word in common_vocab])
+    reference_matrix = _normalize_rows(reference_matrix)
+    target_matrix = _normalize_rows(target_matrix)
+
+    m = target_matrix.T.dot(reference_matrix)
+    u, _, v = np.linalg.svd(m)
+    return u.dot(v)
+
+
+def _mean_vector_with_transform(wv, words, transform=None):
+    vectors = []
+    for word in words:
+        if not _word_in_wv(wv, word):
+            continue
+        vector = _get_wv_vector(wv, word)
+        if transform is not None:
+            vector = vector.dot(transform)
+        vectors.append(vector)
+
+    if not vectors:
+        vector_size = getattr(wv, "vector_size", None)
+        if vector_size is None:
+            try:
+                vector_size = len(_get_wv_vector(wv, wv.index_to_key[0]))
+            except (AttributeError, IndexError, KeyError):
+                raise ValueError("Unable to infer vector size from the embedding model.")
+        return np.zeros(vector_size)
+    return np.mean(vectors, axis=0)
+
+
+def _concept_axis_with_transform(wv, poswords, negwords, transform=None):
+    _validate_anchor_pole(poswords, "poswords", "positive pole")
+    _validate_anchor_pole(negwords, "negwords", "negative pole")
+
+    pos_vector = _mean_vector_with_transform(wv, poswords, transform=transform)
+    neg_vector = _mean_vector_with_transform(wv, negwords, transform=transform)
+    axis = pos_vector - neg_vector
+    norm = np.linalg.norm(axis)
+    if norm == 0:
+        raise ValueError("Concept axis is a zero vector. Check input words for redundancy or vocabulary coverage.")
+    return axis / norm
+
+
+def _axis_projection_score(wv, word, axis, transform=None):
+    vector = _get_wv_vector(wv, word)
+    if transform is not None:
+        vector = vector.dot(transform)
+    return np.dot(vector, axis) / np.linalg.norm(axis)
+
+
+def _axis_cosine(axis1, axis2):
+    denominator = np.linalg.norm(axis1) * np.linalg.norm(axis2)
+    if denominator == 0:
+        return np.nan
+    return np.dot(axis1, axis2) / denominator
+
+
+def _cosine_similarity(vec1, vec2):
+    denominator = np.linalg.norm(vec1) * np.linalg.norm(vec2)
+    if denominator == 0:
+        return np.nan
+    return np.dot(vec1, vec2) / denominator
+
+
+def _mean_pairwise_cosine(vectors1, vectors2=None):
+    similarities = []
+    if vectors2 is None:
+        pairs = itertools.combinations(vectors1, 2)
+    else:
+        pairs = itertools.product(vectors1, vectors2)
+
+    for vec1, vec2 in pairs:
+        similarity = _cosine_similarity(vec1, vec2)
+        if not np.isnan(similarity):
+            similarities.append(similarity)
+
+    if not similarities:
+        return np.nan
+    return float(np.mean(similarities))
+
+
+def _labeled_wvs(comparison_wvs):
+    if hasattr(comparison_wvs, "items"):
+        return list(comparison_wvs.items())
+    return [(index, wv) for index, wv in enumerate(comparison_wvs)]
+
+
+def anchor_pole_diagnostics(wv, poswords, negwords, return_frame=False):
+    """
+    Diagnose semantic separation between positive and negative anchor poles.
+
+    The diagnostic follows the anchor-word validation logic used in the WEPA
+    workflow: words within the same pole should be semantically closer to each
+    other than words from opposite poles. It reports average cosine similarity
+    within the positive pole, within the negative pole, and between the two
+    poles.
+
+    Args:
+        wv (KeyedVectors): Embedding model or compatible object with word-vector
+            lookup.
+        poswords (list): Positive-pole anchor words.
+        negwords (list): Negative-pole anchor words.
+        return_frame (bool): If ``True``, return a one-row pandas DataFrame.
+            Otherwise return a dictionary.
+
+    Returns:
+        dict or pandas.DataFrame: Diagnostic values including
+        ``pos_within_cosine``, ``neg_within_cosine``, ``between_pole_cosine``,
+        valid anchor counts, and ``separation_expected``. The latter is
+        ``True`` when both within-pole similarities are greater than the
+        between-pole similarity.
+
+    Raises:
+        ValueError: If either anchor pole is empty.
+    """
+    _validate_anchor_pole(poswords, "poswords", "positive pole")
+    _validate_anchor_pole(negwords, "negwords", "negative pole")
+
+    valid_poswords = [word for word in poswords if _word_in_wv(wv, word)]
+    valid_negwords = [word for word in negwords if _word_in_wv(wv, word)]
+    pos_vectors = [_get_wv_vector(wv, word) for word in valid_poswords]
+    neg_vectors = [_get_wv_vector(wv, word) for word in valid_negwords]
+
+    pos_within = _mean_pairwise_cosine(pos_vectors)
+    neg_within = _mean_pairwise_cosine(neg_vectors)
+    between = _mean_pairwise_cosine(pos_vectors, neg_vectors)
+    separation_expected = bool(
+        not np.isnan(pos_within)
+        and not np.isnan(neg_within)
+        and not np.isnan(between)
+        and pos_within > between
+        and neg_within > between
+    )
+
+    result = {
+        "pos_within_cosine": pos_within,
+        "neg_within_cosine": neg_within,
+        "between_pole_cosine": between,
+        "n_poswords": len(valid_poswords),
+        "n_negwords": len(valid_negwords),
+        "separation_expected": separation_expected,
+    }
+
+    if return_frame:
+        import pandas as pd
+        return pd.DataFrame([result])
+    return result
+
+
+def semantic_axis_stability(
+    reference_wv,
+    comparison_wvs,
+    poswords,
+    negwords,
+    alignment_words=None,
+    anchor_words=None,
+    align=True,
+    return_frame=False,
+):
+    """
+    Diagnose semantic-axis stability across embedding models.
+
+    This function implements the cross-temporal stability check described in
+    the WEPA workflow. It compares each target embedding model with a reference
+    model using two complementary indicators:
+
+    1. axis cosine similarity: whether the construct axis keeps the same
+       geometric orientation;
+    2. anchor Spearman correlation: whether anchor words keep a similar
+       rank-order position along the construct axis.
+
+    When models were trained separately, set ``align=True`` so each target
+    space is orthogonally aligned to the reference space before comparison.
+    This diagnostic supports longitudinal comparability checks, but it is not
+    a strict psychometric measurement-invariance test.
+
+    Args:
+        reference_wv (KeyedVectors): Full-period or otherwise preferred
+            reference embedding model.
+        comparison_wvs (dict or list): Target embedding models. A dict uses its
+            keys as period labels; a list is labeled by integer position.
+        poswords (list): Positive-pole anchor words.
+        negwords (list): Negative-pole anchor words.
+        alignment_words (list, optional): Shared words used for Procrustes
+            alignment. If ``None``, all shared vocabulary is used.
+        anchor_words (list, optional): Words used for rank-order consistency.
+            Defaults to ``poswords + negwords``.
+        align (bool): If ``True``, align each target model to the reference
+            model before computing diagnostics.
+        return_frame (bool): If ``True``, return a pandas DataFrame. Otherwise
+            return a list of dictionaries.
+
+    Returns:
+        list or pandas.DataFrame: One row per target model with ``label``,
+        ``axis_cosine``, ``anchor_spearman``, ``n_anchor_words``,
+        ``n_alignment_words``, and ``aligned``.
+
+    Raises:
+        ValueError: If anchor poles are empty, a concept axis is invalid, or
+        alignment is requested with fewer than two shared alignment words.
+    """
+    _validate_anchor_pole(poswords, "poswords", "positive pole")
+    _validate_anchor_pole(negwords, "negwords", "negative pole")
+
+    if anchor_words is None:
+        anchor_words = list(poswords) + list(negwords)
+
+    reference_axis = _concept_axis_with_transform(reference_wv, poswords, negwords)
+    results = []
+
+    for label, target_wv in _labeled_wvs(comparison_wvs):
+        transform = None
+        n_alignment_words = np.nan
+        if align:
+            shared_alignment_words = _alignment_vocab(
+                reference_wv,
+                target_wv,
+                words=alignment_words,
+            )
+            n_alignment_words = len(shared_alignment_words)
+            transform = _orthogonal_alignment(
+                reference_wv,
+                target_wv,
+                words=shared_alignment_words,
+            )
+
+        target_axis = _concept_axis_with_transform(target_wv, poswords, negwords, transform=transform)
+        common_anchor_words = [
+            word for word in anchor_words
+            if _word_in_wv(reference_wv, word) and _word_in_wv(target_wv, word)
+        ]
+
+        if len(common_anchor_words) >= 2:
+            reference_scores = [
+                _axis_projection_score(reference_wv, word, reference_axis)
+                for word in common_anchor_words
+            ]
+            target_scores = [
+                _axis_projection_score(target_wv, word, target_axis, transform=transform)
+                for word in common_anchor_words
+            ]
+            rank_correlation = spearmanr(reference_scores, target_scores).correlation
+        else:
+            rank_correlation = np.nan
+
+        results.append({
+            "label": label,
+            "axis_cosine": _axis_cosine(reference_axis, target_axis),
+            "anchor_spearman": rank_correlation,
+            "n_anchor_words": len(common_anchor_words),
+            "n_alignment_words": n_alignment_words,
+            "aligned": align,
+        })
+
+    if return_frame:
+        import pandas as pd
+        return pd.DataFrame(results)
+    return results
 
 
 

@@ -18,7 +18,7 @@ from .model.w2v import Word2Vec
 from .model.fasttext import FastText
 from .model.sopmi import SoPmi
 from .model.utils import expand_dictionary, co_occurrence_matrix, load_w2v, glove2word2vec, evaluate_similarity, evaluate_analogy
-from .mind import procrustes_align,divergent_association_task, sematic_distance, project_word, project_text,sematic_projection, semantic_centroid, discursive_diversity_score, generate_concept_axis, wepa
+from .mind import procrustes_align,divergent_association_task, sematic_distance, project_word, project_text,sematic_projection, semantic_centroid, discursive_diversity_score, generate_concept_axis, anchor_pole_diagnostics, semantic_axis_stability, wepa
 from .plot import lexical_dispersion_plot1, lexical_dispersion_plot2, matplotlib_chinese
 
 from .llm import analysis_by_llm,text_analysis_by_llm, llm
